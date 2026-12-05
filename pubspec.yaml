@@ -10,7 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   better_player_enhanced: ^1.0.4
-  connectivity_plus: ^6.1.4
+  connectivity_plus: ^7.3.2
   url_launcher: ^6.3.2
   shared_preferences: ^2.5.3
   firebase_core: ^3.15.2
