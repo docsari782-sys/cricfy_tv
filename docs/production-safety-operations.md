@@ -8,7 +8,7 @@ This runbook records the production safety controls that exist in the repository
 - Privileged API routes use Owner/Admin authentication through the shared security dependency.
 - Owner credential comparison uses a constant-time comparison. `CRICFY_OWNER_TOKEN` is preferred; `CRICFY_ADMIN_TOKEN` remains a migration fallback.
 - Repeated failed Owner authentication attempts are tracked using a one-way client-key digest and temporary lockout.
-- Emergency Lock blocks privileged operations.
+- Emergency Lock blocks privileged operations. The Owner can still authenticate through the security-status endpoint while Emergency Lock is active, open the Admin Panel, and deactivate the lock.
 - HTTP middleware applies security headers, request-body limits, expensive-operation concurrency caps, and public-ingestion rate limits.
 - Provider credentials are encrypted at rest with Fernet using `CRICFY_CONFIG_ENCRYPTION_KEY`. The key must remain in the host secret manager/environment and must never be committed or shipped in the APK.
 - Production Compose runs the API as a non-root, read-only container, drops Linux capabilities, and keeps Redis on an internal network with password authentication.
@@ -47,6 +47,14 @@ Reject or keep disabled any source with unclear, expired, disputed, or unverifia
 - Search results enter the existing Pending Discovery queue only. No candidate is registered, approved, enabled, or exposed to viewers automatically.
 - Only HTTPS direct playlist-manifest URLs ending in .m3u8, .m3u, or .mpd are admitted; credential-bearing URLs and ordinary web pages are rejected. A manifest URL is still an unverified candidate, not evidence of legal playback permission. Owner review and source-health checks remain required.
 - This feature remains inactive until a valid API key is provisioned. API plan limits, quota, and charges are controlled by the Brave account.
+
+## 2B. Active viewer count semantics
+
+- Player screens send an anonymous heartbeat every 30 seconds while the app is foregrounded.
+- The server counts a session as active only when its last heartbeat is within 90 seconds. Backgrounding or leaving the Player screen sends a best-effort session-end request; if the app is terminated, the 90-second expiry removes it from the active count.
+- Only a SHA-256 hash of a random per-process session token is stored. The raw token, account identity, hardware identifier, IP address, and stream URL are not stored in the session table.
+- Player UI shows the active count for the exact match when available; channel playback shows the global active Player-session count. Admin Viewer Analytics shows the global count and active counts by match.
+- These are active Player sessions, not app installs, unique people, or Home-screen visitors. Network loss may temporarily undercount until the next successful heartbeat.
 
 ## 3. Disaster Recovery: backups and restoration
 
