@@ -1,4 +1,4 @@
-FROM python:3.11-slim AS python-runtime
+FROM python:3.15-slim AS python-runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
