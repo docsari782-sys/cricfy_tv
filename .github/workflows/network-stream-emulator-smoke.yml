@@ -7,6 +7,7 @@ on:
     paths:
       - "lib/services/player_engine_controller.dart"
       - "tool/configure_android_pip.py"
+      - "tool/run_network_stream_smoke.sh"
       - "integration_test/**"
       - "pubspec.yaml"
       - ".github/workflows/network-stream-emulator-smoke.yml"
