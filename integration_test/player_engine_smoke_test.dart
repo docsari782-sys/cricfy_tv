@@ -184,12 +184,12 @@ void main() {
     ),
     (
       name: 'RTMP uses LibVLC',
-      url: 'rtmp://10.0.2.2:1935/smoke',
+      url: 'rtmp://10.0.2.2:1935/smoke-rtmp',
       engine: PlayerEngineKind.libVlc,
     ),
     (
       name: 'SRT uses LibVLC',
-      url: 'srt://10.0.2.2:8890?streamid=read:smoke',
+      url: 'srt://10.0.2.2:8890?streamid=read:smoke-srt',
       engine: PlayerEngineKind.libVlc,
     ),
   ];
