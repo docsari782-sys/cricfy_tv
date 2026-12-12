@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$GITHUB_WORKSPACE"
+
+MEDIAMTX_PID=""
+RTSP_PID=""
+RTMP_PID=""
+SRT_PID=""
+HTTP_PID=""
+cleanup() {
+  for pid in "$RTSP_PID" "$RTMP_PID" "$SRT_PID" "$HTTP_PID" "$MEDIAMTX_PID"; do
+    if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
+  done
+}
+trap cleanup EXIT
+
+# Start the local media server. MediaMTX exposes RTSP, RTMP, HLS and SRT.
+ /tmp/mediamtx/mediamtx >/tmp/mediamtx.log 2>&1 &
+MEDIAMTX_PID=$!
+sleep 2
+
+# Publish a live RTSP source. MediaMTX also exposes this source as HLS.
+ffmpeg -hide_banner -loglevel warning -re \
+  -f lavfi -i testsrc2=size=320x180:rate=15 \
+  -f lavfi -i sine=frequency=1000:sample_rate=44100 \
+  -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 15 \
+  -c:a aac -b:a 64k -f rtsp rtsp://127.0.0.1:8554/smoke \
+  >/tmp/rtsp-publisher.log 2>&1 &
+RTSP_PID=$!
+
+# Publish independent sources for the RTMP and SRT protocol playback cases.
+ffmpeg -hide_banner -loglevel warning -re \
+  -f lavfi -i testsrc2=size=320x180:rate=15 \
+  -f lavfi -i sine=frequency=440:sample_rate=44100 \
+  -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 15 \
+  -c:a aac -b:a 64k -f flv rtmp://127.0.0.1:1935/smoke \
+  >/tmp/rtmp-publisher.log 2>&1 &
+RTMP_PID=$!
+
+ffmpeg -hide_banner -loglevel warning -re \
+  -f lavfi -i testsrc2=size=320x180:rate=15 \
+  -f lavfi -i sine=frequency=440:sample_rate=44100 \
+  -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 15 \
+  -c:a aac -b:a 64k -f mpegts \
+  "srt://127.0.0.1:8890?streamid=publish:smoke&mode=caller" \
+  >/tmp/srt-publisher.log 2>&1 &
+SRT_PID=$!
+
+# Generate a finite HTTP progressive MP4 fixture.
+ffmpeg -hide_banner -loglevel error \
+  -f lavfi -i testsrc2=size=320x180:rate=15 \
+  -f lavfi -i sine=frequency=440:sample_rate=44100 -t 30 \
+  -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac \
+  -movflags +faststart /tmp/smoke.mp4
+python3 -m http.server 8000 --directory /tmp >/tmp/http.log 2>&1 &
+HTTP_PID=$!
+
+# Wait for each publisher and validate the server-side fixtures before Android tests.
+RTSP_URL="rtsp://127.0.0.1:8554/smoke"
+RTMP_URL="rtmp://127.0.0.1:1935/smoke"
+SRT_URL="srt://127.0.0.1:8890?streamid=read:smoke"
+for attempt in $(seq 1 45); do
+  if ffprobe -v error -rtsp_transport tcp -read_intervals %+1 "$RTSP_URL" >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+ffprobe -v error -rtsp_transport tcp -read_intervals %+1 "$RTSP_URL" >/dev/null
+for attempt in $(seq 1 30); do
+  if ffprobe -v error -read_intervals %+1 "$RTMP_URL" >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+ffprobe -v error -read_intervals %+1 "$RTMP_URL" >/dev/null
+for attempt in $(seq 1 30); do
+  if ffprobe -v error -read_intervals %+1 "$SRT_URL" >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+ffprobe -v error -read_intervals %+1 "$SRT_URL" >/dev/null
+curl --retry 20 --retry-connrefused --retry-delay 1 --fail --silent --show-error \
+  http://127.0.0.1:8000/smoke.mp4 -o /dev/null
+curl --retry 20 --retry-connrefused --retry-delay 1 --fail --silent --show-error \
+  http://127.0.0.1:8888/smoke/index.m3u8 -o /tmp/smoke.m3u8
+
+ffmpeg -hide_banner -loglevel error \
+  -f lavfi -i testsrc2=size=160x90:rate=10 \
+  -f lavfi -i sine=frequency=440:sample_rate=22050 -t 5 \
+  -c:v mpeg2video -b:v 120k -maxrate 120k -bufsize 240k \
+  -c:a mp2 -b:a 32k -f mpegts /tmp/network-smoke.ts
+SMOKE_TS_BASE64="$(base64 -w0 /tmp/network-smoke.ts)"
+flutter test integration_test/player_engine_smoke_test.dart \
+  -d emulator-5554 \
+  --dart-define=SMOKE_TS_BASE64="$SMOKE_TS_BASE64"
