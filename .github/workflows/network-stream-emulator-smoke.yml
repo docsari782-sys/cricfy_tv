@@ -63,7 +63,7 @@ jobs:
           python3 tool/configure_android_pip.py
           flutter pub get
 
-      - name: Run protocol playback tests on Android 11 emulator
+      - name: Run protocol playback tests on selected Android API level
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
