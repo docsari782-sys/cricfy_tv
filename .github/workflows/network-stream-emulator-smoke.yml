@@ -20,9 +20,15 @@ permissions:
 
 jobs:
   android-network-smoke:
-    name: Android 11 emulator protocol playback
+    name: Android API ${{ matrix.api-level }} protocol playback
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        # Android 8.0 baseline, Android 11, and current Android generation.
+        api-level: [26, 30, 35]
     steps:
       - name: Checkout release branch
         uses: actions/checkout@v4
@@ -60,11 +66,13 @@ jobs:
       - name: Run protocol playback tests on Android 11 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api-level }}
           target: default
           arch: x86_64
           profile: pixel_2
           disable-animations: true
+          disable-snapshots: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             set -euo pipefail
             cd "$GITHUB_WORKSPACE"
