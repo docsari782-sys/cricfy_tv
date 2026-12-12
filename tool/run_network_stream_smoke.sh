@@ -34,7 +34,7 @@ ffmpeg -hide_banner -loglevel warning -re \
   -f lavfi -i testsrc2=size=320x180:rate=15 \
   -f lavfi -i sine=frequency=440:sample_rate=44100 \
   -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 15 \
-  -c:a aac -b:a 64k -f flv rtmp://127.0.0.1:1935/smoke \
+  -c:a aac -b:a 64k -f flv rtmp://127.0.0.1:1935/smoke-rtmp \
   >/tmp/rtmp-publisher.log 2>&1 &
 RTMP_PID=$!
 
