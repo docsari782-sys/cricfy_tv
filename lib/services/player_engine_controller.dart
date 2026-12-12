@@ -307,6 +307,10 @@ class PlayerEngineController extends ChangeNotifier {
     );
     _vlcController = controller;
     controller.addListener(_onVlcChanged);
+    // LibVLC requires the native platform view to exist before initialize()
+    // can use its view ID. Publish the controller first so VlcPlayer mounts.
+    notifyListeners();
+    await WidgetsBinding.instance.endOfFrame;
     await controller.initialize();
     if (!controller.value.isInitialized) {
       throw StateError(controller.value.errorDescription.isNotEmpty
@@ -422,9 +426,8 @@ class PlayerEngineController extends ChangeNotifier {
     }
     final vlc = _vlcController;
     if (vlc != null) {
-      if (!vlc.value.isInitialized) {
-        return const Center(child: CircularProgressIndicator(color: Colors.orange));
-      }
+      // Keep VlcPlayer mounted while initializing: its platform-view callback
+      // supplies the view ID required by VlcPlayerController.initialize().
       return VlcPlayer(
         controller: vlc,
         aspectRatio: vlc.value.aspectRatio > 0 ? vlc.value.aspectRatio : 16 / 9,
@@ -434,15 +437,23 @@ class PlayerEngineController extends ChangeNotifier {
     return const Center(child: CircularProgressIndicator(color: Colors.orange));
   }
 
-  @override
-  void dispose() {
+  Future<void> disposePlayer() async {
     final exo = _exoController;
     final vlc = _vlcController;
+    _exoController = null;
+    _vlcController = null;
     exo?.removeListener(_onExoChanged);
     vlc?.removeListener(_onVlcChanged);
-    if (exo != null) unawaited(exo.dispose());
-    if (vlc != null) unawaited(vlc.dispose());
     _listeners.clear();
+    if (exo != null) await exo.dispose();
+    if (vlc != null) await vlc.dispose();
+  }
+
+  @override
+  void dispose() {
+    // ChangeNotifier.dispose is synchronous; production callers retain the
+    // existing API while tests and controlled teardown can await native cleanup.
+    unawaited(disposePlayer());
     super.dispose();
   }
 }
