@@ -34,9 +34,8 @@ sleep 2
 # Publish a live RTSP source. MediaMTX also exposes this source as HLS.
 ffmpeg -hide_banner -loglevel warning -re \
   -f lavfi -i testsrc2=size=320x180:rate=15 \
-  -f lavfi -i sine=frequency=1000:sample_rate=44100 \
   -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 15 \
-  -c:a aac -b:a 64k -f rtsp rtsp://127.0.0.1:8554/smoke \
+  -an -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/smoke \
   >/tmp/rtsp-publisher.log 2>&1 &
 RTSP_PID=$!
 
