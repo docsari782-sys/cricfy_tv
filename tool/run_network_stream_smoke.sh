@@ -118,5 +118,31 @@ curl --retry 20 --retry-connrefused --retry-delay 1 --fail --silent --show-error
 
 curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent --show-error \
   http://127.0.0.1:8001/network-smoke.ts -o /dev/null
-flutter test integration_test/player_engine_smoke_test.dart \
-  -d emulator-5554
+# Retry only transient Maven/Gradle rate limiting. Real compile or playback
+# failures must remain failures and must not be hidden by a blanket retry.
+test_log="$(mktemp)"
+for attempt in 1 2 3; do
+  echo "=== Protocol playback test attempt ${attempt}/3 ==="
+  if flutter test integration_test/player_engine_smoke_test.dart \
+      -d emulator-5554 2>&1 | tee "$test_log"; then
+    rm -f "$test_log"
+    exit 0
+  else
+    test_status=${PIPESTATUS[0]}
+  fi
+
+  if ! grep -Eqi '429|Too Many Requests|Received status code 429|status code: 429' "$test_log"; then
+    echo "Playback test failed for a non-rate-limit reason; not retrying."
+    rm -f "$test_log"
+    exit "$test_status"
+  fi
+
+  if [[ "$attempt" -eq 3 ]]; then
+    echo "Maven/Gradle rate limit persisted after 3 attempts."
+    exit "$test_status"
+  fi
+
+  delay=$((attempt * 30))
+  echo "Maven/Gradle returned HTTP 429; retrying after ${delay}s."
+  sleep "$delay"
+done
