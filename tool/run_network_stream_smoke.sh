@@ -26,8 +26,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Start the local media server. MediaMTX exposes RTSP, RTMP, HLS and SRT.
- /tmp/mediamtx/mediamtx >/tmp/mediamtx.log 2>&1 &
+# Configure a publisher-accepting path for the local protocol fixtures.
+# Without this, MediaMTX rejects every publisher as "path ... is not configured".
+cat >/tmp/mediamtx.yml <<'MEDIAMTX_CONFIG'
+paths:
+  all_others:
+    source: publisher
+MEDIAMTX_CONFIG
+
+# Start the local fixture server. This is test-only infrastructure, not video hosting.
+ /tmp/mediamtx/mediamtx /tmp/mediamtx.yml >/tmp/mediamtx.log 2>&1 &
 MEDIAMTX_PID=$!
 sleep 2
 
