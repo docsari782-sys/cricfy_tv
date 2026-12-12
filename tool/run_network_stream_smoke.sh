@@ -111,7 +111,19 @@ ffmpeg -hide_banner -loglevel error \
   -f lavfi -i sine=frequency=440:sample_rate=22050 -t 5 \
   -c:v mpeg2video -b:v 120k -maxrate 120k -bufsize 240k \
   -c:a mp2 -b:a 32k -f mpegts /tmp/network-smoke.ts
-SMOKE_TS_BASE64="$(base64 -w0 /tmp/network-smoke.ts)"
+# Keep the fixture out of the shell argument list. Flutter reads the JSON
+# define file itself, avoiding Linux ARG_MAX failures for larger test media.
+python3 - <<'PY'
+import base64
+import json
+from pathlib import Path
+
+fixture = Path("/tmp/network-smoke.ts").read_bytes()
+Path("/tmp/network-smoke-defines.json").write_text(
+    json.dumps({"SMOKE_TS_BASE64": base64.b64encode(fixture).decode("ascii")}),
+    encoding="utf-8",
+)
+PY
 flutter test integration_test/player_engine_smoke_test.dart \
   -d emulator-5554 \
-  --dart-define=SMOKE_TS_BASE64="$SMOKE_TS_BASE64"
+  --dart-define-from-file=/tmp/network-smoke-defines.json
