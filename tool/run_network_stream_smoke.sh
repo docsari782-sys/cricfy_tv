@@ -9,6 +9,17 @@ RTMP_PID=""
 SRT_PID=""
 HTTP_PID=""
 cleanup() {
+  status=$?
+  if [[ $status -ne 0 ]]; then
+    echo "=== MediaMTX diagnostic log ==="
+    tail -n 120 /tmp/mediamtx.log 2>/dev/null || true
+    echo "=== RTSP publisher diagnostic log ==="
+    tail -n 80 /tmp/rtsp-publisher.log 2>/dev/null || true
+    echo "=== RTMP publisher diagnostic log ==="
+    tail -n 40 /tmp/rtmp-publisher.log 2>/dev/null || true
+    echo "=== SRT publisher diagnostic log ==="
+    tail -n 40 /tmp/srt-publisher.log 2>/dev/null || true
+  fi
   for pid in "$RTSP_PID" "$RTMP_PID" "$SRT_PID" "$HTTP_PID" "$MEDIAMTX_PID"; do
     if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
   done
