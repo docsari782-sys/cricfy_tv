@@ -20,7 +20,7 @@ cleanup() {
     echo "=== SRT publisher diagnostic log ==="
     tail -n 40 /tmp/srt-publisher.log 2>/dev/null || true
   fi
-  for pid in "$RTSP_PID" "$RTMP_PID" "$SRT_PID" "$HTTP_PID" "$MEDIAMTX_PID"; do
+  for pid in "$RTSP_PID" "$RTMP_PID" "$SRT_PID" "$HTTP_PID" "${TRANSPORT_HTTP_PID:-}" "$MEDIAMTX_PID"; do
     if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
   done
 }
@@ -65,14 +65,24 @@ ffmpeg -hide_banner -loglevel warning -re \
   >/tmp/srt-publisher.log 2>&1 &
 SRT_PID=$!
 
-# Generate a finite HTTP progressive MP4 fixture.
+# Generate the HTTP video and UDP/RTP transport-stream fixtures.
 ffmpeg -hide_banner -loglevel error \
   -f lavfi -i testsrc2=size=320x180:rate=15 \
   -f lavfi -i sine=frequency=440:sample_rate=44100 -t 30 \
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac \
   -movflags +faststart /tmp/smoke.mp4
+ffmpeg -hide_banner -loglevel error \
+  -f lavfi -i testsrc2=size=160x90:rate=10 \
+  -f lavfi -i sine=frequency=440:sample_rate=22050 -t 5 \
+  -c:v mpeg2video -b:v 120k -maxrate 120k -bufsize 240k \
+  -c:a mp2 -b:a 32k -f mpegts /tmp/network-smoke.ts
+
+# The emulator fetches this small fixture at runtime; media bytes never enter
+# Flutter, Gradle, or shell command arguments.
 python3 tool/network_smoke_http_server.py /tmp/smoke.mp4 --port 8000 >/tmp/http.log 2>&1 &
 HTTP_PID=$!
+python3 -m http.server 8001 --bind 0.0.0.0 --directory /tmp >/tmp/transport-http.log 2>&1 &
+TRANSPORT_HTTP_PID=$!
 
 # Wait for each publisher and validate the server-side fixtures before Android tests.
 RTSP_URL="rtsp://127.0.0.1:8554/smoke"
@@ -106,24 +116,8 @@ curl --retry 5 --fail --silent --show-error \
 curl --retry 20 --retry-connrefused --retry-delay 1 --fail --silent --show-error \
   http://127.0.0.1:8888/smoke/index.m3u8 -o /tmp/smoke.m3u8
 
-ffmpeg -hide_banner -loglevel error \
-  -f lavfi -i testsrc2=size=160x90:rate=10 \
-  -f lavfi -i sine=frequency=440:sample_rate=22050 -t 5 \
-  -c:v mpeg2video -b:v 120k -maxrate 120k -bufsize 240k \
-  -c:a mp2 -b:a 32k -f mpegts /tmp/network-smoke.ts
-# Keep the fixture out of the shell argument list. Flutter reads the JSON
-# define file itself, avoiding Linux ARG_MAX failures for larger test media.
-python3 - <<'PY'
-import base64
-import json
-from pathlib import Path
-
-fixture = Path("/tmp/network-smoke.ts").read_bytes()
-Path("/tmp/network-smoke-defines.json").write_text(
-    json.dumps({"SMOKE_TS_BASE64": base64.b64encode(fixture).decode("ascii")}),
-    encoding="utf-8",
-)
-PY
+curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent --show-error \
+  http://127.0.0.1:8001/network-smoke.ts -o /dev/null
 flutter test integration_test/player_engine_smoke_test.dart \
   -d emulator-5554 \
   --dart-define-from-file=/tmp/network-smoke-defines.json
