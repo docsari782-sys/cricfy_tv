@@ -63,7 +63,19 @@ jobs:
         run: |
           flutter create --platforms=android --no-pub .
           python3 tool/configure_android_pip.py
-          flutter pub get
+
+      - name: Restore Gradle dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-cricket-guru-gradle-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-cricket-guru-gradle-
+
+      - name: Install Flutter test dependencies
+        run: flutter pub get
 
       - name: Run protocol playback tests on selected Android API level
         uses: reactivecircus/android-emulator-runner@v2
