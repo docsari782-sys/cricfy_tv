@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:cricket_guru/services/player_engine_controller.dart';
 
-const _transportStreamBase64 = String.fromEnvironment('SMOKE_TS_BASE64');
+const _transportStreamFixtureUrl = 'http://10.0.2.2:8001/network-smoke.ts';
 
 class _TransportStreamSender {
   _TransportStreamSender._(this._socket, this._bytes, this._port, this._rtp);
@@ -26,13 +25,31 @@ class _TransportStreamSender {
     required int port,
     required bool rtp,
   }) async {
-    if (_transportStreamBase64.isEmpty) {
-      throw StateError('SMOKE_TS_BASE64 was not supplied by the emulator workflow.');
+    final client = HttpClient();
+    late final Uint8List fixtureBytes;
+    try {
+      final request = await client
+          .getUrl(Uri.parse(_transportStreamFixtureUrl))
+          .timeout(const Duration(seconds: 15));
+      final response = await request.close().timeout(const Duration(seconds: 15));
+      if (response.statusCode != HttpStatus.ok) {
+        throw HttpException(
+          'Transport fixture HTTP status ${response.statusCode}',
+          uri: Uri.parse(_transportStreamFixtureUrl),
+        );
+      }
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in response) {
+        builder.add(chunk);
+      }
+      fixtureBytes = builder.takeBytes();
+    } finally {
+      client.close(force: true);
     }
     final socket = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
     final sender = _TransportStreamSender._(
       socket,
-      Uint8List.fromList(base64Decode(_transportStreamBase64)),
+      fixtureBytes,
       port,
       rtp,
     );
