@@ -123,21 +123,22 @@ Future<void> _verifyPlayer(
       ),
     );
 
-    if (datagramPort != null) {
-      sender = await tester.runAsync(
-        () => _TransportStreamSender.start(port: datagramPort, rtp: rtp),
-      );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 150)),
-      );
-    }
-
     debugPrint('NETWORK_SMOKE_START $name');
     await tester.runAsync(() async {
+      if (datagramPort != null) {
+        sender = await _TransportStreamSender.start(
+          port: datagramPort,
+          rtp: rtp,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
       await controller
           .setupDataSource(PlayerDataSource(url, headers: headers, liveStream: true))
           .timeout(const Duration(seconds: 45));
     });
+    // Allow the initialized native player widget to attach to its platform view
+    // before reading its value or asserting playback state.
+    await tester.pump();
     debugPrint('NETWORK_SMOKE_INITIALIZED $name');
 
     await tester.runAsync(() async {
@@ -147,32 +148,31 @@ Future<void> _verifyPlayer(
         if (value != null &&
             value.isInitialized == true &&
             value.isPlaying == true) {
-          return;
+          break;
         }
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
+
+      final dynamic initial = controller.videoPlayerController?.value;
+      expect(initial, isNotNull, reason: '$name: no player value was created');
+      expect(initial.isInitialized, isTrue, reason: '$name: player did not initialize');
+      expect(initial.isPlaying, isTrue, reason: '$name: playback did not start');
+      expect(controller.engineKind, engine, reason: '$name: wrong playback engine');
+
+      final Duration initialPosition = initial.position as Duration;
+      await Future<void>.delayed(const Duration(seconds: 3));
+      final dynamic later = controller.videoPlayerController?.value;
+      expect(later.isPlaying, isTrue, reason: '$name: playback stopped');
+      expect(
+        (later.position as Duration) > initialPosition,
+        isTrue,
+        reason: '$name: stream position did not advance',
+      );
     });
-
-    final dynamic initial = controller.videoPlayerController?.value;
-    expect(initial, isNotNull, reason: '$name: no player value was created');
-    expect(initial.isInitialized, isTrue, reason: '$name: player did not initialize');
-    expect(initial.isPlaying, isTrue, reason: '$name: playback did not start');
-    expect(controller.engineKind, engine, reason: '$name: wrong playback engine');
-
-    final Duration initialPosition = initial.position as Duration;
-    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
-    final dynamic later = controller.videoPlayerController?.value;
-    expect(later.isPlaying, isTrue, reason: '$name: playback stopped');
-    expect(
-      (later.position as Duration) > initialPosition,
-      isTrue,
-      reason: '$name: stream position did not advance',
-    );
   } finally {
     sender?.dispose();
-    await tester.runAsync(() async {
-      controller.dispose();
-    });
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => controller.disposePlayer());
     await tester.pump();
   }
 }
