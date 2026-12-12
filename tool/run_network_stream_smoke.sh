@@ -119,5 +119,4 @@ curl --retry 20 --retry-connrefused --retry-delay 1 --fail --silent --show-error
 curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent --show-error \
   http://127.0.0.1:8001/network-smoke.ts -o /dev/null
 flutter test integration_test/player_engine_smoke_test.dart \
-  -d emulator-5554 \
-  --dart-define-from-file=/tmp/network-smoke-defines.json
+  -d emulator-5554
