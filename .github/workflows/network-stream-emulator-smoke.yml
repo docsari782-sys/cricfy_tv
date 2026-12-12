@@ -65,6 +65,10 @@ jobs:
 
       - name: Run protocol playback tests on selected Android API level
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub hosted Linux runners may lack nested KVM. Explicitly allow QEMU TCG
+          # so the emulator can boot instead of exiting with "Software CPU emulation ... not supported".
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: ${{ matrix.api-level }}
           target: default
@@ -73,10 +77,6 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           emulator-boot-timeout: 900
-        env:
-          # GitHub hosted Linux runners may lack nested KVM. Explicitly allow QEMU TCG
-          # so the emulator can boot instead of exiting with "Software CPU emulation ... not supported".
-          ANDROID_I_WANT_MY_TCG: "yes"
           script: |
             set -euo pipefail
             cd "$GITHUB_WORKSPACE"
