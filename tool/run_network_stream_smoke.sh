@@ -43,7 +43,7 @@ ffmpeg -hide_banner -loglevel warning -re \
   -f lavfi -i sine=frequency=440:sample_rate=44100 \
   -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 15 \
   -c:a aac -b:a 64k -f mpegts \
-  "srt://127.0.0.1:8890?streamid=publish:smoke&mode=caller" \
+  "srt://127.0.0.1:8890?streamid=publish:smoke-srt&mode=caller" \
   >/tmp/srt-publisher.log 2>&1 &
 SRT_PID=$!
 
@@ -58,8 +58,8 @@ HTTP_PID=$!
 
 # Wait for each publisher and validate the server-side fixtures before Android tests.
 RTSP_URL="rtsp://127.0.0.1:8554/smoke"
-RTMP_URL="rtmp://127.0.0.1:1935/smoke"
-SRT_URL="srt://127.0.0.1:8890?streamid=read:smoke"
+RTMP_URL="rtmp://127.0.0.1:1935/smoke-rtmp"
+SRT_URL="srt://127.0.0.1:8890?streamid=read:smoke-srt"
 for attempt in $(seq 1 45); do
   if ffprobe -v error -rtsp_transport tcp -read_intervals %+1 "$RTSP_URL" >/dev/null 2>&1; then break; fi
   sleep 1
