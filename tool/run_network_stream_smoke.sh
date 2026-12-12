@@ -63,7 +63,7 @@ ffmpeg -hide_banner -loglevel error \
   -f lavfi -i sine=frequency=440:sample_rate=44100 -t 30 \
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac \
   -movflags +faststart /tmp/smoke.mp4
-python3 -m http.server 8000 --directory /tmp >/tmp/http.log 2>&1 &
+python3 tool/network_smoke_http_server.py /tmp/smoke.mp4 --port 8000 >/tmp/http.log 2>&1 &
 HTTP_PID=$!
 
 # Wait for each publisher and validate the server-side fixtures before Android tests.
@@ -87,6 +87,14 @@ done
 ffprobe -v error -read_intervals %+1 "$SRT_URL" >/dev/null
 curl --retry 20 --retry-connrefused --retry-delay 1 --fail --silent --show-error \
   http://127.0.0.1:8000/smoke.mp4 -o /dev/null
+curl --retry 5 --location --fail --silent --show-error \
+  http://127.0.0.1:8000/redirect.mp4 -o /dev/null
+curl --retry 5 --fail --silent --show-error \
+  -H "X-Smoke-Token: cricket-guru-test" http://127.0.0.1:8000/protected.mp4 -o /dev/null
+curl --retry 5 --fail --silent --show-error \
+  -H "Referer: https://partner.example/watch" \
+  -H "User-Agent: CricketGuruSmoke/1.0" \
+  http://127.0.0.1:8000/referer.mp4 -o /dev/null
 curl --retry 20 --retry-connrefused --retry-delay 1 --fail --silent --show-error \
   http://127.0.0.1:8888/smoke/index.m3u8 -o /tmp/smoke.m3u8
 
