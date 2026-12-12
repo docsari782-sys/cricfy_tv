@@ -84,6 +84,7 @@ Future<void> _verifyPlayer(
   required String name,
   required String url,
   required PlayerEngineKind engine,
+  Map<String, String> headers = const <String, String>{},
   int? datagramPort,
   bool rtp = false,
 }) async {
@@ -117,7 +118,7 @@ Future<void> _verifyPlayer(
     debugPrint('NETWORK_SMOKE_START $name');
     await tester.runAsync(() async {
       await controller
-          .setupDataSource(PlayerDataSource(url, liveStream: true))
+          .setupDataSource(PlayerDataSource(url, headers: headers, liveStream: true))
           .timeout(const Duration(seconds: 45));
     });
     debugPrint('NETWORK_SMOKE_INITIALIZED $name');
@@ -166,31 +167,58 @@ void main() {
     String name,
     String url,
     PlayerEngineKind engine,
+    Map<String, String> headers,
   })>[
     (
       name: 'HTTP progressive MP4 uses ExoPlayer',
       url: 'http://10.0.2.2:8000/smoke.mp4',
       engine: PlayerEngineKind.exoPlayer,
+      headers: const <String, String>{},
+    ),
+    (
+      name: 'Third-party HTTP redirect MP4 uses ExoPlayer',
+      url: 'http://10.0.2.2:8000/redirect.mp4',
+      engine: PlayerEngineKind.exoPlayer,
+      headers: const <String, String>{},
+    ),
+    (
+      name: 'Third-party token header MP4 uses ExoPlayer',
+      url: 'http://10.0.2.2:8000/protected.mp4',
+      engine: PlayerEngineKind.exoPlayer,
+      headers: const <String, String>{'X-Smoke-Token': 'cricket-guru-test'},
+    ),
+    (
+      name: 'Third-party Referer and User-Agent MP4 uses ExoPlayer',
+      url: 'http://10.0.2.2:8000/referer.mp4',
+      engine: PlayerEngineKind.exoPlayer,
+      headers: const <String, String>{
+        'Referer': 'https://partner.example/watch',
+        'User-Agent': 'CricketGuruSmoke/1.0',
+      },
     ),
     (
       name: 'HLS uses ExoPlayer',
       url: 'http://10.0.2.2:8888/smoke/index.m3u8',
       engine: PlayerEngineKind.exoPlayer,
+      headers: const <String, String>{},
     ),
     (
       name: 'RTSP uses ExoPlayer',
       url: 'rtsp://10.0.2.2:8554/smoke',
       engine: PlayerEngineKind.exoPlayer,
+      headers: const <String, String>{},
     ),
     (
       name: 'RTMP uses LibVLC',
       url: 'rtmp://10.0.2.2:1935/smoke-rtmp',
       engine: PlayerEngineKind.libVlc,
+      headers: const <String, String>{},
     ),
     (
       name: 'SRT uses LibVLC',
       url: 'srt://10.0.2.2:8890?streamid=read:smoke-srt',
       engine: PlayerEngineKind.libVlc,
+      headers: const <String, String>{},
     ),
   ];
 
@@ -201,6 +229,7 @@ void main() {
         name: item.name,
         url: item.url,
         engine: item.engine,
+        headers: item.headers,
       );
     }, timeout: const Timeout(Duration(seconds: 90)));
   }
